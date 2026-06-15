@@ -1,0 +1,4 @@
+repository "FPSSSS/FPSSSS@1374607102326@cloud"
+  path "/"
+    br "/main"
+    co "/main"
