@@ -1,251 +1,217 @@
-/*Copyright © Spoiled Unknown*/
-/*2024*/
-
-using System.Collections;
 using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
+using UnityEngine.SceneManagement;
 
 namespace XtremeFPS
 {
-    [AddComponentMenu("Spoiled Unknown/XtremeFPS/Score Manager")]
     public class ScoreManager : MonoBehaviour
     {
-        public static ScoreManager Instance { get; private set; }
+        public static ScoreManager Instance;
 
-        [Header("UI References")]
+        [Header("UI")]
         public TextMeshProUGUI scoreText;
-        public TextMeshProUGUI levelGoalText;
-        public TextMeshProUGUI levelStateText;
-        public TextMeshProUGUI currentLevelText;
+        public TextMeshProUGUI levelText;
+        public TextMeshProUGUI timerText;
+        public TextMeshProUGUI targetText;
+
+        [Header("Panels")]
         public GameObject levelCompletePanel;
-        public Button nextLevelButton;
-        public GameObject allLevelsCompletePanel;
-        public Button finishAllButton;
+        public GameObject failPanel;
+        public GameObject gameCompletePanel;
+        public GameObject indicatorPanel;
 
-        [Header("Level Settings")]
-        public int startingScore = 0;
-        public int[] levelTargets = new int[] { 200, 400 };
-        public float nextLevelDelay = 2f;
-        public bool requireButtonClick = true;
+        [SerializeField]
+        private Transform[] levelSpawns;
 
-        private int score;
-        private int currentLevelIndex;
-        private bool gameComplete;
-        private bool levelPaused;
+        [SerializeField]
+        private Transform player;
+
+        [Header("Level Config")]
+        public int[] targetScores = { 200, 300, 500 };
+        public float levelDuration = 60f;
+
+        private int currentLevel = 0;
+        private int score = 0;
+        private float timer;
+
+        private bool levelEnded;
+
 
         private void Awake()
         {
-            if (Instance != null && Instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
-
             Instance = this;
         }
 
         private void Start()
         {
-            score = startingScore;
-            currentLevelIndex = 0;
-            gameComplete = false;
-            levelPaused = false;
+            StartLevel(GameData.SelectedLevel);
+        }
 
-            if (levelCompletePanel != null)
-                levelCompletePanel.SetActive(false);
-            if (allLevelsCompletePanel != null)
-                allLevelsCompletePanel.SetActive(false);
+        private void Update()
+        {
+            if (levelEnded)
+                return;
+        
+            timer -= Time.deltaTime;
 
-            // Setup button listeners
-            if (nextLevelButton != null)
-                nextLevelButton.onClick.AddListener(OnNextLevelClicked);
-            if (finishAllButton != null)
-                finishAllButton.onClick.AddListener(OnFinishAllClicked);
+            timerText.text =
+                Mathf.CeilToInt(timer).ToString();
 
-            UpdateLevelUI();
+            if (timer <= 0)
+            {
+                EvaluateLevel();
+            }
         }
 
         public void AddScore(int amount)
         {
-            if (gameComplete)
+            if (levelEnded)
                 return;
 
             score += amount;
-            UpdateLevelUI();
-            CheckLevelProgress();
+
+            scoreText.text =
+                $"Score : {score}";
+
+            targetText.text =
+                $"Target : {targetScores[currentLevel]}";
         }
 
-        public void ResetScore()
+        private void MovePlayerToSpawn(int levelIndex)
         {
-            // Resume game jika ada pause
-            if (levelPaused)
+
+            if (player == null)
+                return;
+            
+            Transform spawn = levelSpawns[levelIndex];
+
+            CharacterController cc =
+                player.GetComponent<CharacterController>();
+
+            if (cc != null)
+                cc.enabled = false;
+
+            player.position =
+                levelSpawns[levelIndex].position;
+
+            player.rotation =
+                levelSpawns[levelIndex].rotation;
+
+            // Reset velocity jika ada Rigidbody
+            Rigidbody rb = player.GetComponent<Rigidbody>();
+            if (rb != null)
             {
-                Time.timeScale = 1f;
-                levelPaused = false;
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
             }
 
-            score = startingScore;
-            currentLevelIndex = 0;
-            gameComplete = false;
-            if (levelCompletePanel != null)
+            if (cc != null)
+                cc.enabled = true;
+
+            Debug.Log($"Player moved to spawn {levelIndex}: {player.position}");
+        }
+
+        private void StartLevel(int levelIndex)
+        {
+            currentLevel = levelIndex;
+
+            score = 0;
+            timer = levelDuration;
+            levelEnded = false;
+
+            MovePlayerToSpawn(levelIndex);
+
+            levelText.text =
+                $"Level {currentLevel + 1}";
+
+            scoreText.text = "Score : 0";
+
+            targetText.text =
+                $"Target : {targetScores[currentLevel]}";
+
+            timerText.text =
+                levelDuration.ToString("0") + "seconds";
+            
+            indicatorPanel.SetActive(true);
+            
+            if (levelCompletePanel)
                 levelCompletePanel.SetActive(false);
-            if (allLevelsCompletePanel != null)
-                allLevelsCompletePanel.SetActive(false);
-            UpdateLevelUI();
+
+            if (failPanel)
+                failPanel.SetActive(false);
+
+            if (gameCompletePanel)
+                gameCompletePanel.SetActive(false);
         }
 
-        private void UpdateLevelUI()
+        private void EvaluateLevel()
         {
-            int target = GetCurrentLevelTarget();
-            if (scoreText != null)
-			Cursor.lockState = CursorLockMode.Locked;
-			Cursor.visible = false;
-                scoreText.SetText(gameComplete
-                    ? $"Score: {score} / {target}"
-                    : $"Score: {score} / {target}");
+            levelEnded = true;
 
-            if (levelGoalText != null)
-			Cursor.lockState = CursorLockMode.None;
-			Cursor.visible = true;
+            int target = targetScores[currentLevel];
+
+            if (score >= target)
             {
-                if (gameComplete)
-                {
-                    levelGoalText.SetText("Semua level selesai");
-                }
-                else
-                {
-                    levelGoalText.SetText($"Level {currentLevelIndex + 1} - Dibutuhkan: {target} poin");
-                }
+                LevelSuccess();
             }
-
-            if (currentLevelText != null)
+            else
             {
-                if (gameComplete)
-                    currentLevelText.SetText("-");
-                else
-                    currentLevelText.SetText($"Level {currentLevelIndex + 1}");
+                LevelFailed();
             }
         }
 
-        private int GetCurrentLevelTarget()
+        private void LevelSuccess()
         {
-            if (currentLevelIndex >= 0 && currentLevelIndex < levelTargets.Length)
-                return levelTargets[currentLevelIndex];
-            return 0;
-        }
+            Time.timeScale = 0;
 
-        private void CheckLevelProgress()
-        {
-            while (!gameComplete && score >= GetCurrentLevelTarget())
+            if (currentLevel >= targetScores.Length - 1)
             {
-                if (currentLevelIndex >= levelTargets.Length - 1)
-                {
-                    CompleteAllLevels();
-                    break;
-                }
-
-                CompleteCurrentLevel();
-                currentLevelIndex++;
-                UpdateLevelUI();
-
-                if (score >= GetCurrentLevelTarget())
-                    continue;
-
-                break;
+                gameCompletePanel.SetActive(true);
             }
-        }
-
-        private void CompleteCurrentLevel()
-        {
-            // Pause game
-            Time.timeScale = 0f;
-            levelPaused = true;
-
-            if (levelCompletePanel != null)
+            else
             {
                 levelCompletePanel.SetActive(true);
-                if (levelStateText != null)
-                {
-                    levelStateText.SetText($"Level {currentLevelIndex + 1} selesai! Mulai level {currentLevelIndex + 2}...");
-                }
             }
+            indicatorPanel.SetActive(false);
 
-            if (requireButtonClick && nextLevelButton != null)
-            {
-                // Button akan handle lanjut ke level berikutnya
-                return;
-            }
-
-            StartCoroutine(HideLevelCompletePanel());
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
         }
 
-        private void OnNextLevelClicked()
+        private void LevelFailed()
         {
-            if (!levelPaused || !requireButtonClick)
-                return;
+            Time.timeScale = 0;
 
-            // Resume game
-            Time.timeScale = 1f;
-            levelPaused = false;
+            failPanel.SetActive(true);
+            indicatorPanel.SetActive(false);
 
-            if (levelCompletePanel != null)
-                levelCompletePanel.SetActive(false);
-
-            UpdateLevelUI();
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
         }
 
-        private IEnumerator HideLevelCompletePanel()
+        public void NextLevel()
         {
-            yield return new WaitForSecondsRealtime(nextLevelDelay);
+            Time.timeScale = 1;
 
-            if (!levelPaused)
-                yield break;
+            StartLevel(currentLevel + 1);
 
-            // Resume game
-            Time.timeScale = 1f;
-            levelPaused = false;
-
-            if (levelCompletePanel != null)
-                levelCompletePanel.SetActive(false);
-
-            UpdateLevelUI();
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
         }
 
-        private void CompleteAllLevels()
+        public void RetryLevel()
         {
-            // Pause game
-            Time.timeScale = 0f;
-            levelPaused = true;
-            gameComplete = true;
+            Time.timeScale = 1;
 
-            if (levelCompletePanel != null)
-                levelCompletePanel.SetActive(false);
+            StartLevel(currentLevel);
 
-            if (allLevelsCompletePanel != null)
-            {
-                allLevelsCompletePanel.SetActive(true);
-            }
-
-            if (levelStateText != null)
-                levelStateText.SetText("Semua level selesai!");
-
-            UpdateLevelUI();
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
         }
 
-        private void OnFinishAllClicked()
+        public void BackMainMenu()
         {
-            if (!levelPaused || !gameComplete)
-                return;
-
-            // Resume game
-            Time.timeScale = 1f;
-            levelPaused = false;
-
-            if (allLevelsCompletePanel != null)
-                allLevelsCompletePanel.SetActive(false);
-
-            // Bisa add logika untuk return ke menu atau load scene berikutnya
+            SceneManager.LoadScene("mainMenu");
         }
     }
 }

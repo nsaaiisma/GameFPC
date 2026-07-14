@@ -9,7 +9,6 @@ namespace XtremeFPS.Demo
     public class DemoMenu : MonoBehaviour
     {
         [SerializeField] private TextMeshProUGUI stateText;
-        [SerializeField] private TextMeshProUGUI surfaceText;
         [SerializeField] private TextMeshProUGUI speedText;
         [SerializeField] private TextMeshProUGUI bulletText;
         [SerializeField] private FirstPersonController personController;
@@ -18,7 +17,6 @@ namespace XtremeFPS.Demo
         private void Update()
         {
             stateText.text = $"State: {personController.MovementState}";
-            surfaceText.text = $"Surface: {personController.SurfaceType}";
             speedText.text = $"Speed: {personController.targetSpeed}";
             CalculateBulletShellsAndSetTheText();
         }

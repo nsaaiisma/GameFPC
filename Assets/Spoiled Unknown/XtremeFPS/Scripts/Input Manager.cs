@@ -141,7 +141,15 @@ namespace XtremeFPS.InputHandling
 
                 if (isTouchAvailable(touch))
                 {
-                    mouseDirection += new Vector2(touch.delta.x.value, touch.delta.y.value);
+                    Vector2 touchPos = touch.position.ReadValue();
+
+                    if (touchPos.x > Screen.width / 2)
+                    {
+                        mouseDirection += new Vector2(
+                            touch.delta.x.value,
+                            touch.delta.y.value
+                        );
+                    }
                     if (touch.phase.value == TouchPhase.Ended) availableTouchIds.RemoveAt(0);
                 }
                 else if (touch.phase.value == TouchPhase.Ended)
